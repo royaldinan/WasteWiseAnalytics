@@ -1,0 +1,56 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+sqlalchemy==2.0.36
+psycopg2-binary==2.9.10
+alembic==1.14.0
+pydantic==2.10.3
+pydantic-settings==2.7.0
+python-dotenv==1.0.1
+httpx==0.28.1
+apscheduler==3.10.4
+
+# ML stack — matches proposal's Section 5.1/5.3
+# xgboost-cpu (not xgboost) intentionally: since xgboost 2.1.0, the regular
+# "xgboost" PyPI package pulls in nvidia-nccl-cu12 (~300MB) as a hard
+# dependency for GPU multi-device training. This project trains and infers
+# on CPU only (see app/ml/training/train_xgboost.py — no device="cuda"
+# anywhere), so that download is pure dead weight. xgboost-cpu is the
+# official minimal variant for exactly this case: same `import xgboost as
+# xgb` API, same version numbering, no GPU/NCCL code included. If GPU
+# training is ever needed later, swap back to `xgboost==<version>`.
+xgboost-cpu==2.1.3
+prophet==1.1.6
+# cmdstanpy pinned explicitly: prophet 1.1.6 (released Oct 2024) only
+# declares cmdstanpy>=1.0.4 with no upper bound, so an unpinned install
+# resolves to whatever is newest at build time. cmdstanpy 1.3.0 (Oct 2025,
+# a year after this prophet release) changed internals in a way that makes
+# Prophet's `_load_stan_backend()` throw during backend instantiation; the
+# exception itself gets swallowed by a `logger.debug()` call downstream, so
+# the symptom is the confusing `AttributeError: 'Prophet' object has no
+# attribute 'stan_backend'` rather than the real underlying error. Pinning
+# to 1.2.5 (Dec 2024, the last cmdstanpy release before the year-long gap
+# to 1.3.0) keeps it in the version window prophet 1.1.6 actually shipped
+# and was tested against. Confirmed fixing this exact symptom by direct
+# reproduction: unpinned resolves cmdstanpy to 1.3.0 and fails on
+# model.fit() for every kecamatan with the stan_backend AttributeError;
+# pinning to 1.2.5 fits cleanly end-to-end with no other code changes.
+cmdstanpy==1.2.5
+scikit-learn==1.5.2
+pandas==2.2.3
+numpy==1.26.4
+joblib==1.4.2
+
+# Auth & security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+bcrypt==4.0.1  # pinned: passlib 1.7.4's backend-detection reads bcrypt.__about__.__version__,
+               # removed in bcrypt>=4.1 — unpinned/newer installs still work but log a spurious
+               # "(trapped) error reading bcrypt version" on every hash/verify call; 4.0.1 is the
+               # newest release that still has __about__, so detection succeeds cleanly
+               # (confirmed by real end-to-end testing, not just import-checking)
+python-multipart==0.0.20
+slowapi==0.1.9
+
+# Ops
+python-json-logger==2.0.7
+tenacity==9.0.0

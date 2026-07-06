@@ -1,0 +1,22 @@
+cd wastewise
+
+# 1. Siapkan .env dari template, isi SECRET_KEY yang beneran
+cp backend/.env.example backend/.env
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+# copy output di atas, paste ke SECRET_KEY= di backend/.env
+
+# 2. Nyalain Postgres + backend + frontend
+docker compose up -d --build
+
+# 3. Tunggu backend healthy (docker-compose punya healthcheck-nya sendiri)
+docker compose ps
+# tunggu sampai kolom STATUS backend jadi "healthy"
+
+# 4. Seed reference data (kecamatan, municipality, event calendar)
+docker compose exec backend python scripts/seed_db.py
+
+# 5. Bikin admin user pertama (bakal nanya email/nama/password interaktif)
+docker compose exec backend python scripts/create_admin.py --email admin@dlh.jakarta.go.id --full-name "DLH Admin"
+
+# 6. Run training penuh (ingestion -> features -> Prophet -> XGBoost -> aktifin model)
+docker compose exec backend python scripts/run_training.py

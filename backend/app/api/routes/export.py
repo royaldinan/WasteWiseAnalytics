@@ -1,0 +1,132 @@
+"""
+CSV export — proposal section 2.1 output (5): "CSV export for integration
+into existing DLH scheduling workflows." Reuses the exact same forecast
+engine as /forecast (app/ml/inference.generate_forecast), flattened to one
+row per kecamatan per forecast day, since that's the shape a planner
+pastes into an existing spreadsheet — not the nested day->kecamatan JSON
+the dashboard itself consumes.
+
+GET /api/v1/export/forecast.csv?horizon_days=30&start_date=2026-07-10
+"""
+from __future__ import annotations
+
+import csv
+import io
+from datetime import date, timedelta
+
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.core.security import get_current_user
+from app.db.models import Kecamatan, User, WasteRecord
+from app.db.session import get_db
+from app.ml.inference import attach_confidence_intervals, generate_forecast
+from app.ml.registry import NoActiveModelError, get_active_forecast_run, get_active_model
+
+router = APIRouter(prefix="/export", tags=["export"])
+settings = get_settings()
+
+_CSV_HEADER = [
+    "forecast_date",
+    "day_of_week",
+    "kecamatan_id",
+    "kecamatan_name",
+    "municipality_id",
+    "predicted_volume_tonnes",
+    "ci_lower_tonnes",
+    "ci_upper_tonnes",
+    "risk_level",
+    "demand_multiplier",
+]
+_WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+@router.get("/forecast.csv")
+def export_forecast_csv(
+    horizon_days: int = Query(
+        default=30, ge=settings.FORECAST_MIN_HORIZON_DAYS, le=settings.FORECAST_MAX_HORIZON_DAYS
+    ),
+    start_date: date | None = Query(default=None, description="Defaults to tomorrow"),
+    municipality_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+    _user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    start = start_date or (date.today() + timedelta(days=1))
+
+    try:
+        model, metrics, prophet_effects = get_active_model(db)
+    except NoActiveModelError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+    active_run = get_active_forecast_run(db)
+    model_version = active_run.model_version if active_run is not None else "unknown"
+
+    lookback_start = start - timedelta(days=60)
+    waste_rows = db.execute(
+        select(WasteRecord.kecamatan_id, WasteRecord.record_date, WasteRecord.volume_tonnes).where(
+            WasteRecord.record_date >= lookback_start, WasteRecord.record_date < start
+        )
+    ).all()
+    if not waste_rows:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="No historical waste data available to seed forecast — run ingestion first.",
+        )
+    waste_df = pd.DataFrame(waste_rows, columns=["kecamatan_id", "record_date", "volume_tonnes"])
+
+    points = generate_forecast(
+        model=model,
+        historical_waste=waste_df,
+        prophet_effects_by_kecamatan=prophet_effects,
+        start_date=start,
+        horizon_days=horizon_days,
+    )
+    points = attach_confidence_intervals(points, metrics.get("cv_fold_scores", []))
+
+    kec_stmt = select(Kecamatan)
+    if municipality_id:
+        kec_stmt = kec_stmt.where(Kecamatan.municipality_id == municipality_id)
+    kec_lookup = {k.id: k for k in db.execute(kec_stmt).scalars().all()}
+    if not kec_lookup:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Kecamatan reference table is empty — run scripts/seed_db.py first.",
+        )
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(_CSV_HEADER)
+
+    row_count = 0
+    for p in sorted(points, key=lambda p: (p.forecast_date, p.kecamatan_id)):
+        kec = kec_lookup.get(p.kecamatan_id)
+        if kec is None:
+            continue
+        writer.writerow(
+            [
+                p.forecast_date.isoformat(),
+                _WEEKDAY_NAMES[p.forecast_date.weekday()],
+                p.kecamatan_id,
+                kec.name,
+                kec.municipality_id,
+                round(p.predicted_volume_tonnes, 3),
+                round(p.ci_lower_tonnes, 3),
+                round(p.ci_upper_tonnes, 3),
+                p.risk_level,
+                p.demand_multiplier,
+            ]
+        )
+        row_count += 1
+
+    buffer.seek(0)
+    filename = f"wastewise_forecast_{start.isoformat()}_{horizon_days}d.csv"
+    headers = {
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Model-Version": model_version,
+        "X-Row-Count": str(row_count),
+    }
+    return StreamingResponse(iter([buffer.getvalue()]), media_type="text/csv", headers=headers)

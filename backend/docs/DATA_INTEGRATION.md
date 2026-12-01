@@ -10,23 +10,31 @@ error straight back to the specific manual step that resolves it.
 
 ## Why this document exists
 
-The build sandbox this prototype was developed in has **no network path**
-to `data.bmkg.go.id`, `sipsn.kemenlh.go.id`, or `data.jakarta.go.id` — its
-egress allowlist covers only package registries (PyPI, npm, GitHub for
-source, etc.), not arbitrary government portals. This means the three live
-adapters below were written against each portal's *documented/public*
-shape (API docs, known CKAN conventions, community wrapper libraries) but
-were **never exercised against a real response** during development.
+The build sandbox this prototype was originally developed in had **no
+network path** to `data.bmkg.go.id`/`api.bmkg.go.id`, `sipsn.kemenlh.go.id`,
+or `data.jakarta.go.id`/`satudata.jakarta.go.id` — its egress allowlist
+covered only package registries (PyPI, npm, GitHub for source, etc.), not
+arbitrary government portals. A later pass had broader egress and used it
+to fetch BMKG's real endpoints live (see Item #1) and to download and
+inspect one real Jakarta open-data file (see Item #3) — SIPSN remains the
+one source that has genuinely never been round-tripped against live
+traffic in any pass so far (see Item #2), and even BMKG has a residual gap
+(not every one of 44 kecamatan codes individually re-verified; see Item
+#1's "residual gap" note).
 
 Rather than ship adapters that silently assume a schema and might write
 corrupted numbers into the forecast pipeline, every adapter in this system
-is deliberately strict: if a live response doesn't match what was assumed,
-it raises `IngestionError` with an actionable message instead of guessing.
-`USE_LIVE_DATA_SOURCES` (see `app/core/config.py`) defaults to `False` for
-exactly this reason — the system runs on `synthetic_generator.py`'s
-statistically-shaped synthetic data (documented in that module's own
-docstring) until a human runs the checklist below in an environment with
-real egress and deliberately flips the flag.
+is deliberately strict: if a live response doesn't match what was assumed
+(or confirmed), it raises `IngestionError` with an actionable message
+instead of guessing. `USE_LIVE_DATA_SOURCES` (see `app/core/config.py`)
+defaults to `False` for exactly this reason — the system runs on
+`synthetic_generator.py`'s statistically-shaped synthetic data (documented
+in that module's own docstring) until a human runs the remaining items in
+this checklist and deliberately flips the flag. BMKG's schema being
+confirmed now does not by itself mean the flag is safe to flip — the
+residual per-kecamatan gap above, SIPSN's still-unconfirmed status, and
+the deploy-time-only checks (rate limiting under real concurrent traffic,
+production credentials, etc.) are all still real, human decisions.
 
 `GET /api/v1/health` exposes `live_data_sources_enabled` and
 `GET /api/v1/health/sources` pings each adapter's `health_check()`
@@ -39,40 +47,88 @@ separate, honest facts — never conflated.
 ## Item #1 — BMKG (weather)
 
 **File:** `app/ml/data/adapters/bmkg_adapter.py`
-**Config:** `BMKG_API_BASE_URL` (default `https://data.bmkg.go.id/prakiraan-cuaca`), `BMKG_STATION_JAKARTA` (default `96745`, Kemayoran station — **verify this is still the correct station code for Jakarta on deploy**, BMKG station codes are not guaranteed stable across portal revisions)
+**Config:** `BMKG_API_BASE_URL` (default `https://api.bmkg.go.id/publik`, forecast JSON), `BMKG_ALERT_BASE_URL` (default `https://www.bmkg.go.id`, nowcast CAP/XML alerts) — two separate base URLs because the two BMKG products live on different hosts (see below); there is no longer a `BMKG_STATION_JAKARTA` setting, since the real forecast API takes a per-kelurahan `adm4` query parameter, not a station code.
 
-**Verified:** BMKG publishes a public "Prakiraan Cuaca" (weather forecast)
-JSON feed at this general base URL with no subscription required — this
-matches the proposal's own claim (section 5.4) and is consistent with
-community open-data tooling for BMKG.
+**UPDATE — this item was rewritten after a later pass fetched both
+endpoints live and confirmed their real response shapes directly (not
+from documentation alone). The version of this item you may be
+remembering (guessed `data.bmkg.go.id` host, `BMKG_STATION_JAKARTA`
+station-code config, `/prakiraan-cuaca/kota/{station}` path shape) was
+this file's *previous* state, before that verification pass — it was
+wrong on the host and the config shape, both corrected below.**
 
-**Assumed / needs deploy-time confirmation:**
-1. Exact field names in the response body — the adapter expects a
-   top-level `data` key, nested `cuaca` blocks, and per-block `t` (temp)
-   and `tp` (rainfall) fields. BMKG's endpoint has had multiple schema
-   revisions historically; confirm these field names against a real
-   response before trusting parsed output.
-2. **This is a forecast API, not a historical archive.** BMKG's public
-   forecast feed gives forward-looking (typically 3-day, 3-hourly)
-   predictions — useful for near-term weather *features* ahead of a
-   forecast run, but it is **not** a source for the 2018–2025 historical
-   daily backfill this system's training pipeline needs. That requires
-   BMKG's separate "Data Online (Iklim)" portal, which requires a
-   registered account and API key — a different integration entirely,
-   out of scope for the current adapter.
+**Verified (via live fetch, not documentation alone):**
+1. **Forecast (3-day, 3-hourly, JSON):**
+   `GET https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4={kode_wilayah}`
+   — confirmed response shape:
+   `{"lokasi": {...}, "data": [{"lokasi": {...}, "cuaca": [[...8 pts/day...], [...], [...]]}]}`.
+   `cuaca` is always a list-of-lists (one inner list per forecast day) —
+   never a flat list. Per-point fields confirmed present: `datetime`,
+   `local_datetime`, `t` (temp °C), `tp` (rainfall mm), `hu` (humidity %),
+   `weather_desc`, plus unused extras (`tcc`, `wd`, `ws`, `vs`,
+   `analysis_date`, `image`).
+2. **Nowcast severe-weather alerts (CAP 1.2, XML), on a *different* host:**
+   `GET https://www.bmkg.go.id/alerts/nowcast/{id|en}` (RSS list of active
+   alerts) and `GET https://www.bmkg.go.id/alerts/nowcast/{id|en}/{kode}_alert.xml`
+   (CAP detail per alert). Confirmed via BMKG's own current documentation
+   plus one real archived CAP XML file (id `CAH20250921004`) fetched and
+   inspected directly — standard CAP 1.2 fields
+   (identifier/sender/sent/status/msgType, then inside `<info>`:
+   event/urgency/severity/certainty/effective/expires/senderName/
+   headline/description/area). This is a 0-6h short-range warning product
+   — a fundamentally different thing from the forecast feed above, kept
+   as a separate `RawWeatherAlert` output (see `ingestion_base.py`) rather
+   than folded into the forecast points.
+3. **44-kecamatan → adm4 (kelurahan) code mapping:** the forecast endpoint
+   only accepts kelurahan-level `adm4` codes (Kepmendagri No
+   100.1.1-6117 Tahun 2022), not kecamatan-level `adm3`. `bmkg_adapter.py`'s
+   `KECAMATAN_ADM4` maps each of the 44 kecamatan to a representative
+   kelurahan's `adm4`, built from the `cahyadsn/wilayah` open dataset
+   (itself sourced from the same Kepmendagri decree) — all 44 matched by
+   exact name equality, zero ambiguous cases. One code (Kemayoran,
+   `31.71.03.1001`) was independently confirmed via a live BMKG fetch
+   matching BMKG's own documentation example exactly.
+
+**Residual gap — genuinely still open, not resolved by the above:**
+- Not every one of the 44 `adm4` codes was individually round-tripped
+  against a live BMKG response in the session that did this verification
+  (a fetch-tooling caching quirk kept returning an already-cached
+  Kemayoran response for different query params) — so the mapping is
+  verified at the *reference-data* level (correct per Kepmendagri's own
+  codebook) but not 100% exhaustively verified at the
+  *live-endpoint-accepts-it* level for all 44. `fetch_forecast_window()`
+  fails loud per-kecamatan (not silently) if any single code turns out
+  to be wrong, rather than dropping or fabricating a point — but a fresh
+  deploy should still smoke-test all 44 once it has unrestricted egress.
+- The `www.bmkg.go.id` host's own `robots.txt` disallows automated
+  fetching, which blocked this system's own verification tooling from
+  round-tripping the RSS *list* live (the schema above is confirmed from
+  BMKG's current docs plus one real archived alert file instead, not
+  guessed) — a fresh deploy with unrestricted egress should still
+  smoke-test `fetch_active_alerts()` once, the same way Item #3's
+  Jakarta-open-data verification respected that portal's own
+  `robots.txt` rather than bypassing it.
+- **This is still a forecast + nowcast-alert integration, not a
+  historical archive.** Neither BMKG product here provides the
+  2018–2025 historical daily backfill this system's training pipeline
+  needs — that would require BMKG's separate "Data Online (Iklim)"
+  portal (registered account + API key), a different integration
+  entirely, out of scope for this adapter.
 
 **Resolution steps before flipping `USE_LIVE_DATA_SOURCES`:**
-- [ ] From an environment with real egress, `curl` the endpoint
-      `{BMKG_API_BASE_URL}/prakiraan-cuaca/kota/{BMKG_STATION_JAKARTA}` and
-      inspect the actual JSON shape against `bmkg_adapter.py`'s parsing
-      logic. Update field names if they differ.
-- [ ] Confirm `96745` is still Jakarta's correct station/area code, or
-      locate the correct one from BMKG's station list.
+- [ ] From an environment with real egress, spot-check a handful more of
+      the 44 `adm4` codes directly against `fetch_forecast_window()` (not
+      just Kemayoran) to close the residual gap above.
+- [ ] Run `fetch_active_alerts()` once against live traffic to confirm the
+      RSS-list round-trip works end-to-end (only the CAP detail shape was
+      confirmed via an archived file, not a live RSS fetch, due to
+      `robots.txt`).
 - [ ] Decide how (or whether) to source the 2018–2025 historical daily
-      weather backfill separately from Data Online (Iklim), since the
-      adapter above only covers the forward-looking forecast window.
+      weather backfill separately via Data Online (Iklim), since neither
+      adapter method here covers it.
 - [ ] Run `BMKGAdapter(...).health_check()` directly and confirm it
-      returns `True` before relying on `fetch_forecast_window()`.
+      returns `True` before relying on `fetch_forecast_window()` in
+      production.
 
 ---
 
@@ -121,7 +177,12 @@ feature.
 ## Item #3 — Jakarta waste-volume open data (primary historical MSW source)
 
 **File:** `app/ml/data/adapters/jakarta_opendata_adapter.py`
-**Config:** `JAKARTA_OPENDATA_BASE_URL` (default `https://data.jakarta.go.id` — kept for the health-check row's constructor signature, but no live API is called; see below)
+**Config:** none — `JAKARTA_OPENDATA_BASE_URL` was removed from
+`app/core/config.py` entirely once this adapter was dropped from
+`GET /api/v1/health/sources`'s adapter list (see below); the class itself
+is kept unimported/unused rather than deleted, per its own module
+docstring's stated rationale (a future contributor with a genuinely
+richer source has a clear, honestly-labelled place to wire it in).
 
 **⚠️ FINAL STATUS (a real file was downloaded and inspected — this is
 no longer speculative):** the proposal's characterisation of this source
@@ -229,26 +290,39 @@ use in production:
    `IngestionResult.errors`/`.warnings` instead, and it's the caller's
    (scheduler/seed script's) job to decide whether to proceed with
    whichever sources succeeded or abort the run — see that function's
-   docstring for the full reasoning. `jakarta_opendata_adapter.py`
-   specifically will currently always raise `IngestionError` immediately
-   (see Item #3 above for why), so any live-ingestion run today will log
-   that as an error for this source, not silently skip it.
+   docstring for the full reasoning. `jakarta_opendata_adapter.py` is
+   **not** called by `run_live_ingestion()` at all anymore (see Item #3
+   for why it was retired as a live-adapter target) — it won't appear in
+   `IngestionResult.errors`/`.warnings` on any run, live or synthetic.
+5. Each `WeatherRecord` row written in live mode also carries
+   `weather_risk_flag` — `True` only for the specific date(s) BMKG's CAP
+   nowcast feed had an active Extreme/Severe-severity, Jakarta-relevant
+   alert covering (see `has_high_severity_jakarta_alert()` in
+   `bmkg_adapter.py` and `_alert_covered_dates()` in `ingestion.py`), not
+   blanket-applied to every row written in the same batch. It defaults to
+   `False` for every synthetic-mode row and for any live row where the
+   alert fetch itself failed (logged as a warning, not an error — a
+   missing alert signal shouldn't be treated as equivalent to a missing
+   forecast temp/rainfall reading).
 
 ## Current status summary
 
 | Source | Adapter written | Schema verified against live traffic | Recommended priority |
 |---|---|---|---|
 | Jakarta waste volume (satudata.jakarta.go.id) | Yes, but deliberately raises `IngestionError` on every call — no live API exists for this source (confirmed, not assumed), so wiring one up would mean calling something that doesn't work. See Item #3 above. | **Fully verified** — one real file downloaded and inspected (Jakarta Barat, city-level, 2012-2015, annual, m3/day) and used to calibrate `synthetic_generator.py`'s baselines. The other four cities were confirmed **not published** (searched for directly, not just untried). | **Resolved as far as public data allows** — a genuinely better source would require DLH providing internal per-kecamatan data directly, not further searching this portal |
-| BMKG | Yes | No — sandbox has no egress to this host | Medium (forecast-window features only; historical backfill needs a separate Data Online integration) |
+| BMKG | Yes | **Mostly verified** — both the forecast (`prakiraan-cuaca`) and nowcast-alert (`alerts/nowcast`) endpoints were fetched/inspected live and their real response shapes confirmed, replacing the earlier guessed `data.bmkg.go.id` host and station-code config. Residual gap: not every one of the 44 kecamatan `adm4` codes was individually re-verified live (one, Kemayoran, was), and the alert RSS *list* specifically was confirmed from BMKG's docs + one archived CAP file rather than a live round-trip (`www.bmkg.go.id`'s `robots.txt` blocks automated fetching of it). See Item #1. | High-ish (the two remaining resolution steps in Item #1 are spot-checks, not open-ended research — much closer to done than BMKG's earlier "no egress at all" state) |
 | SIPSN | Yes | No — sandbox has no egress to this host, and `sipsn.menlhk.go.id`'s `robots.txt` disallows automated fetching (confirmed by attempting it, not assumed) | Low (calibration signal only; may hold city/regency-level annual figures for all 5 Jakarta cities per search snippets, but this was not confirmed by opening the actual data — a human browser session, same as the Jakarta Barat file, would be the way to check) |
 
 The Jakarta waste-volume row is now based on an actual downloaded file and
 confirmed search results, not just portal browsing — this is the one
 source in this table where "resolved" is a reasonably strong claim rather
-than "checked as far as the sandbox allows." BMKG remains fully
-unverified against live traffic (sandbox has no egress). SIPSN's data
-likely exists (search result snippets showed real per-city figures) but
-its actual content was never opened, since automated fetching is
-disallowed there just as it is for the national Satu Data catalog API —
-a human browser session would be the way to verify it, the same
-approach that worked for the Jakarta Barat file.
+than "checked as far as the sandbox allows." BMKG has since moved from
+"fully unverified" to "mostly verified" — both its real endpoints were
+fetched live and their shapes confirmed directly — but is not yet at the
+same "fully resolved" bar as the Jakarta waste-volume row, since a few
+spot-checks (see Item #1) remain genuinely open rather than closed by
+this pass. SIPSN's data likely exists (search result snippets showed real
+per-city figures) but its actual content was never opened, since
+automated fetching is disallowed there just as it is for the national
+Satu Data catalog API — a human browser session would be the way to
+verify it, the same approach that worked for the Jakarta Barat file.

@@ -109,6 +109,19 @@ class WeatherRecord(Base):
     record_date: Mapped[date] = mapped_column(Date, unique=True, nullable=False, index=True)
     temp_max_celsius: Mapped[float] = mapped_column(Float, nullable=False)
     rainfall_mm: Mapped[float] = mapped_column(Float, nullable=False)
+    # True if BMKG's CAP nowcast feed had an active Extreme/Severe-severity,
+    # Jakarta-relevant alert covering this record_date at ingestion time —
+    # see has_high_severity_jakarta_alert() in bmkg_adapter.py, which is
+    # what sets this in run_live_ingestion() (app/ml/data/ingestion.py).
+    # Always False for synthetic-mode rows (no alert data exists there);
+    # not the same signal as rainfall_mm, since BMKG's forecast API
+    # (temp/rainfall) and its nowcast alert feed (this flag) are two
+    # different products on two different hosts — a day can have heavy
+    # rainfall_mm with no active alert, or an alert with a lighter
+    # forecast rainfall reading, since alerts are BMKG's own short-range
+    # (0-6h) severe-weather judgment, not derived from the forecast
+    # numbers in this same row.
+    weather_risk_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     source: Mapped[str] = mapped_column(String(30), default="synthetic")  # 'synthetic' | 'bmkg'
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

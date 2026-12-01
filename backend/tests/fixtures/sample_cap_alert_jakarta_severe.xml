@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<alert xmlns="urn:oasis:names:tc:emergency:cap:1.2">
+  <identifier>CAH20260710002</identifier>
+  <sender>bmkg.go.id</sender>
+  <sent>2026-07-10T13:00:00+07:00</sent>
+  <status>Actual</status>
+  <msgType>Alert</msgType>
+  <scope>Public</scope>
+  <info>
+    <language>id-ID</language>
+    <category>Met</category>
+    <event>Hujan Lebat disertai Petir dan Angin Kencang</event>
+    <urgency>Immediate</urgency>
+    <severity>Severe</severity>
+    <certainty>Observed</certainty>
+    <effective>2026-07-10T13:00:00+07:00</effective>
+    <expires>2026-07-10T19:00:00+07:00</expires>
+    <senderName>BMKG - Badan Meteorologi, Klimatologi, dan Geofisika</senderName>
+    <headline>Waspada hujan lebat disertai petir dan angin kencang di DKI Jakarta</headline>
+    <description>Hujan lebat disertai petir dan angin kencang berpotensi terjadi di wilayah Jakarta Selatan dan Jakarta Timur pada sore hingga malam hari. Masyarakat diimbau waspada terhadap genangan dan pohon tumbang.</description>
+    <area>
+      <areaDesc>Jakarta Selatan, Jakarta Timur, DKI Jakarta</areaDesc>
+      <polygon>-6.2,106.8 -6.2,106.9 -6.3,106.9 -6.3,106.8 -6.2,106.8</polygon>
+    </area>
+  </info>
+</alert>

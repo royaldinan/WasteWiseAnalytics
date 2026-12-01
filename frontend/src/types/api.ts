@@ -171,6 +171,13 @@ export interface HealthOut {
   active_model_rmse: number | null;
   last_ingestion_at: string | null;
   live_data_sources_enabled: boolean;
+  // Separate from live_data_sources_enabled: describes what the synthetic
+  // generator's baseline level is calibrated against (see backend
+  // seed_data.py docstring). A deployment can be live_data_sources_enabled
+  // = false (still synthetic day-to-day) while this still names a real,
+  // citable official source for the baseline those synthetic numbers scale
+  // against — the two facts are shown separately, not merged.
+  baseline_calibration_source: string;
 }
 
 export interface DataSourceStatus {

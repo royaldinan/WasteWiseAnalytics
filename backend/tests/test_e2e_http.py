@@ -111,11 +111,20 @@ if r.status_code == 200:
     sbody = r.json()
     check("simulator response has event_waste_tonnes", "event_waste_tonnes" in sbody, str(sbody)[:300])
 
-# 11. Export CSV
-r = client.get(f"/api/v1/export/forecast.csv?target_date={target}", headers=planner_headers)
-check("GET /export/forecast.csv", r.status_code == 200, f"status={r.status_code} body={r.text[:300]}")
+# 11. Export Excel (.xlsx)
+# NOTE: param here was previously `target_date`, which the backend endpoint
+# never defined (it's `start_date`) — FastAPI silently ignores unknown query
+# params and falls back to its default (tomorrow), so this test was passing
+# for the wrong reason. Fixed alongside the csv->xlsx rename since this line
+# was being touched anyway.
+r = client.get(f"/api/v1/export/forecast.xlsx?start_date={target}", headers=planner_headers)
+check("GET /export/forecast.xlsx", r.status_code == 200, f"status={r.status_code} body={r.text[:300]}")
 if r.status_code == 200:
-    check("export content-type is csv", "csv" in r.headers.get("content-type", "").lower(), r.headers.get("content-type"))
+    check(
+        "export content-type is xlsx",
+        "spreadsheetml" in r.headers.get("content-type", "").lower(),
+        r.headers.get("content-type"),
+    )
 
 # 12. Role-gated: planner should be forbidden from admin-only retrain
 r = client.post("/api/v1/retrain", headers=planner_headers)

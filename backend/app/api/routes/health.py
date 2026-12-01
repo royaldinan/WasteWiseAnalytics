@@ -9,9 +9,24 @@ Health/status endpoint. Two audiences:
    "wired but toggle-off until verified" (see docs/DATA_INTEGRATION.md).
    live_data_sources_enabled here is the single source of truth for
    whether a given deployment is still on synthetic data or has been
-   switched to real SIPSN/BMKG/data.jakarta.go.id feeds — exactly the
-   distinction the honesty-with-the-client conversation from the first
-   build session was about.
+   switched to real BMKG feeds — exactly the distinction the
+   honesty-with-the-client conversation from the first build session was
+   about. (data.jakarta.go.id was evaluated and removed as a live-adapter
+   target — its one real dataset didn't match the per-kecamatan/monthly
+   shape the proposal assumed; see docs/DATA_INTEGRATION.md item #3. Its
+   one usable datapoint is already folded into the synthetic generator's
+   baseline calibration instead, alongside SIPSN — see
+   baseline_calibration_source below.)
+
+   baseline_calibration_source is a separate, narrower fact and does not
+   change that distinction: it describes what the synthetic generator's
+   *baseline level* is calibrated against (see seed_data.py's docstring),
+   which is now 3 years of official DLH city-level figures rather than one
+   old datapoint. A deployment can correctly show
+   live_data_sources_enabled=False (still synthetic day-to-day generation)
+   while also correctly showing a real, citable calibration source for the
+   numbers that generator scales against — both facts are true at once and
+   are surfaced separately rather than collapsed into one label.
 
 GET /api/v1/health
 GET /api/v1/health/sources  — per-adapter connectivity detail
@@ -27,7 +42,6 @@ from app.core.config import get_settings
 from app.db.models import WasteRecord
 from app.db.session import SessionLocal
 from app.ml.data.adapters.bmkg_adapter import BMKGAdapter
-from app.ml.data.adapters.jakarta_opendata_adapter import JakartaOpenDataAdapter
 from app.ml.data.adapters.sipsn_adapter import SIPSNAdapter
 from app.ml.data.ingestion_base import IngestionError
 from app.ml.registry import get_active_forecast_run
@@ -69,6 +83,11 @@ def get_health() -> HealthOut:
         active_model_rmse=active_rmse,
         last_ingestion_at=last_ingestion_at,
         live_data_sources_enabled=settings.USE_LIVE_DATA_SOURCES,
+        baseline_calibration_source=(
+            "DLH DKI Jakarta, DIKPLHD Buku 2 (2022-2024 editions), official "
+            "city-level timbulan sampah, 3-year average 2021-2023, averaged "
+            "with SIPSN 2025 city-level figures"
+        ),
     )
 
 
@@ -90,9 +109,14 @@ def get_source_status() -> list[DataSourceStatus]:
     results: list[DataSourceStatus] = []
 
     adapters = [
-        ("BMKG", BMKGAdapter(base_url=settings.BMKG_API_BASE_URL, station_id=settings.BMKG_STATION_JAKARTA)),
+        (
+            "BMKG",
+            BMKGAdapter(
+                base_url=settings.BMKG_API_BASE_URL,
+                alert_base_url=settings.BMKG_ALERT_BASE_URL,
+            ),
+        ),
         ("SIPSN", SIPSNAdapter(base_url=settings.SIPSN_BASE_URL)),
-        ("data.jakarta.go.id", JakartaOpenDataAdapter(base_url=settings.JAKARTA_OPENDATA_BASE_URL)),
     ]
     for name, adapter in adapters:
         reachable: bool | None = None
@@ -117,6 +141,31 @@ def get_source_status() -> list[DataSourceStatus]:
                     status_label="Connected" if connected else "Reconnecting",
                     status_tone="positive" if connected else "info",
                     detail=("Reachable" if connected else (probe_detail or "Reconnecting to live endpoint")),
+                )
+            )
+        elif name == "SIPSN":
+            # SIPSN is not a toggle-ready live-JSON adapter the way BMKG now
+            # is (see sipsn_adapter.py's docstring: it's a reporting
+            # dashboard with downloadable Excel/HTML summary tables, not a
+            # documented REST/JSON API). Its real integration path already
+            # happened — its 2025 city-level figures were manually
+            # transcribed into the synthetic generator's baseline
+            # calibration (see seed_data.py, baseline_calibration_source
+            # above) — so "pending DLH production handoff" would
+            # misrepresent it as equivalent-but-not-yet-flipped like BMKG.
+            results.append(
+                DataSourceStatus(
+                    name=name,
+                    connected=False,
+                    last_synced_at=None,
+                    mode=mode,
+                    status_label="Calibrated (DLH & SIPSN '25)",
+                    status_tone="info",
+                    detail=(
+                        "Not a live JSON API — SIPSN's 2025 city-level figures were "
+                        "transcribed from its Excel/HTML dashboard and used to "
+                        "calibrate the synthetic baseline (see seed_data.py)"
+                    ),
                 )
             )
         else:

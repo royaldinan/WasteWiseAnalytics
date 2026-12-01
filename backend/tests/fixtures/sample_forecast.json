@@ -1,0 +1,166 @@
+{
+  "lokasi": {
+    "adm4": "31.71.03.1001",
+    "provinsi": "DKI Jakarta",
+    "kotkab": "Jakarta Pusat",
+    "kecamatan": "Kemayoran",
+    "desa": "Kemayoran"
+  },
+  "data": [
+    {
+      "lokasi": {
+        "adm4": "31.71.03.1001",
+        "provinsi": "DKI Jakarta",
+        "kotkab": "Jakarta Pusat",
+        "kecamatan": "Kemayoran",
+        "desa": "Kemayoran"
+      },
+      "cuaca": [
+        [
+          {
+            "datetime": "2026-06-30T00:00:00Z",
+            "local_datetime": "2026-06-30 07:00:00",
+            "t": 26,
+            "tp": 0.0,
+            "hu": 85,
+            "weather_desc": "Berawan",
+            "tcc": 60,
+            "wd": "N",
+            "ws": 8,
+            "vs": 10000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah-berawan.svg"
+          },
+          {
+            "datetime": "2026-06-30T03:00:00Z",
+            "local_datetime": "2026-06-30 10:00:00",
+            "t": 30,
+            "tp": 0.5,
+            "hu": 78,
+            "weather_desc": "Cerah Berawan",
+            "tcc": 40,
+            "wd": "NE",
+            "ws": 10,
+            "vs": 10000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah-berawan.svg"
+          },
+          {
+            "datetime": "2026-06-30T06:00:00Z",
+            "local_datetime": "2026-06-30 13:00:00",
+            "t": 33,
+            "tp": 2.1,
+            "hu": 70,
+            "weather_desc": "Hujan Ringan",
+            "tcc": 80,
+            "wd": "E",
+            "ws": 12,
+            "vs": 8000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/hujan-ringan.svg"
+          },
+          {
+            "datetime": "2026-06-30T09:00:00Z",
+            "local_datetime": "2026-06-30 16:00:00",
+            "t": 31,
+            "tp": 5.4,
+            "hu": 82,
+            "weather_desc": "Hujan Sedang",
+            "tcc": 90,
+            "wd": "SE",
+            "ws": 9,
+            "vs": 6000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/hujan-sedang.svg"
+          },
+          {
+            "datetime": "2026-06-30T12:00:00Z",
+            "local_datetime": "2026-06-30 19:00:00",
+            "t": 27,
+            "tp": 1.0,
+            "hu": 88,
+            "weather_desc": "Berawan Tebal",
+            "tcc": 85,
+            "wd": "S",
+            "ws": 7,
+            "vs": 9000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/berawan.svg"
+          },
+          {
+            "datetime": "2026-06-30T15:00:00Z",
+            "local_datetime": "2026-06-30 22:00:00",
+            "t": 25,
+            "tp": 0.0,
+            "hu": 90,
+            "weather_desc": "Berawan",
+            "tcc": 55,
+            "wd": "SW",
+            "ws": 6,
+            "vs": 10000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/berawan.svg"
+          },
+          {
+            "datetime": "2026-06-30T18:00:00Z",
+            "local_datetime": "2026-07-01 01:00:00",
+            "t": 24,
+            "tp": 0.0,
+            "hu": 92,
+            "weather_desc": "Cerah",
+            "tcc": 20,
+            "wd": "W",
+            "ws": 5,
+            "vs": 10000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah.svg"
+          },
+          {
+            "datetime": "2026-06-30T21:00:00Z",
+            "local_datetime": "2026-07-01 04:00:00",
+            "t": 23,
+            "tp": 0.0,
+            "hu": 93,
+            "weather_desc": "Cerah",
+            "tcc": 10,
+            "wd": "W",
+            "ws": 4,
+            "vs": 10000,
+            "analysis_date": "2026-06-29T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah.svg"
+          }
+        ],
+        [
+          {
+            "datetime": "2026-07-01T00:00:00Z",
+            "local_datetime": "2026-07-01 07:00:00",
+            "t": 27,
+            "tp": 0.0,
+            "hu": 80,
+            "weather_desc": "Cerah Berawan",
+            "tcc": 45,
+            "wd": "N",
+            "ws": 8,
+            "vs": 10000,
+            "analysis_date": "2026-06-30T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah-berawan.svg"
+          },
+          {
+            "datetime": "2026-07-01T03:00:00Z",
+            "local_datetime": "2026-07-01 10:00:00",
+            "t": 32,
+            "tp": 0.0,
+            "hu": 68,
+            "weather_desc": "Cerah",
+            "tcc": 15,
+            "wd": "NE",
+            "ws": 11,
+            "vs": 10000,
+            "analysis_date": "2026-06-30T18:00:00Z",
+            "image": "https://api.bmkg.go.id/publik/icon/cerah.svg"
+          }
+        ]
+      ]
+    }
+  ]
+}

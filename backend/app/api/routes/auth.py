@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.core.security import create_access_token, get_current_user, hash_password, require_role, verify_password
 from app.db.models import User, UserRole
 from app.db.session import get_db
-from app.schemas import Token, UserLogin, UserOut
+from app.schemas import Token, UserCreate, UserLogin, UserOut
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -65,19 +65,27 @@ def read_current_user(current_user: User = Depends(get_current_user)) -> User:
 
 @router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def create_user(
-    email: str,
-    password: str,
-    full_name: str,
-    role: UserRole = UserRole.planner,
+    body: UserCreate,
     db: Session = Depends(get_db),
     _admin: User = Depends(require_role(UserRole.admin)),
 ) -> User:
-    """Admin-only. Creates a DLH planner/viewer/admin account."""
-    existing = db.execute(select(User).where(User.email == email)).scalar_one_or_none()
+    """Admin-only. Creates a DLH planner/viewer/admin account.
+
+    Takes a UserCreate JSON body (not scalar params) so the password never
+    lands in the URL — query params get written to server access logs,
+    browser history, and proxy logs in plaintext, which a request body does
+    not.
+    """
+    existing = db.execute(select(User).where(User.email == body.email)).scalar_one_or_none()
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
 
-    user = User(email=email, hashed_password=hash_password(password), full_name=full_name, role=role)
+    user = User(
+        email=body.email,
+        hashed_password=hash_password(body.password),
+        full_name=body.full_name,
+        role=body.role,
+    )
     db.add(user)
     db.commit()
     db.refresh(user)

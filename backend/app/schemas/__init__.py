@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.db.models import UserRole
+
 
 class RiskLevelEnum(str, Enum):
     normal = "normal"
@@ -52,6 +54,17 @@ class EventOut(BaseModel):
     location: str | None
     estimated_footfall: int | None
     risk_source: str
+
+
+class EventCreate(BaseModel):
+    """POST /events body — planner/admin registers an ad-hoc crowd event."""
+    event_date: date
+    event_type: str
+    name: str
+    location: str | None = None
+    affected_kecamatan_id: str | None = None
+    estimated_footfall: int | None = Field(default=None, ge=0)
+    risk_source: str = "organiser_estimate"
 
 
 # ---------- Forecast ----------
@@ -191,6 +204,19 @@ class UserLogin(BaseModel):
     password: str
 
 
+class UserCreate(BaseModel):
+    """POST /auth/users body — admin-only account creation.
+
+    Deliberately excludes `role` from having a hard requirement (defaults to
+    planner) since most admin-created accounts are DLH planners, not admins;
+    an admin who wants to create another admin passes role explicitly.
+    """
+    email: str
+    password: str = Field(min_length=8)
+    full_name: str
+    role: UserRole = UserRole.planner
+
+
 # ---------- System / health ----------
 
 class HealthOut(BaseModel):
@@ -201,6 +227,20 @@ class HealthOut(BaseModel):
     active_model_rmse: float | None
     last_ingestion_at: datetime | None
     live_data_sources_enabled: bool
+    # Static, non-DB-dependent description of what the synthetic generator's
+    # baseline is calibrated against — see seed_data.py's module docstring
+    # for the full methodology and source citations. This does NOT change
+    # `live_data_sources_enabled` or `training_data_source` (still correctly
+    # "synthetic") — it surfaces the separate, true fact that the baseline
+    # level itself now rests on multi-year official DLH figures plus SIPSN
+    # 2025 rather than a single old datapoint, so a reviewer sees both facts
+    # distinctly instead of one blanket "synthetic" label implying no
+    # official basis at all.
+    baseline_calibration_source: str = (
+        "DLH DKI Jakarta, DIKPLHD Buku 2 (2022-2024 editions), official "
+        "city-level timbulan sampah, 3-year average 2021-2023, averaged "
+        "with SIPSN 2025 city-level figures"
+    )
 
 
 class DataSourceStatus(BaseModel):

@@ -1,0 +1,4 @@
+services:
+  backend:
+    volumes:
+      - ./backend/ml_artifacts:/app/ml_artifacts

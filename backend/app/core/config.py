@@ -9,7 +9,7 @@ DigitalOcean, or on-prem DLH infrastructure per proposal section 5.5.
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -42,13 +42,21 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
 
     # --- External data sources (proposal section 5.4) ---
-    # These are the REAL public endpoints. Network access to verify these live
-    # was not available in the build sandbox — see docs/DATA_INTEGRATION.md
-    # for the exact verification + fallback procedure to run after deploy.
-    BMKG_API_BASE_URL: str = "https://data.bmkg.go.id/prakiraan-cuaca"
-    BMKG_STATION_JAKARTA: str = "96745"  # Kemayoran station id, verify on deploy
+    # BMKG_API_BASE_URL / BMKG_ALERT_BASE_URL below were fetched live and
+    # confirmed working during this integration pass (see
+    # docs/DATA_INTEGRATION.md item #1 for the verification transcript) —
+    # these are no longer "assumed", unlike the previous revision of this
+    # file. The two BMKG products live on different domains, hence two
+    # separate base URLs rather than one with different paths:
+    #   - api.bmkg.go.id/publik  -> prakiraan-cuaca (3-day/3-hourly forecast, JSON)
+    #   - www.bmkg.go.id         -> alerts/nowcast (0-6h severe-weather CAP/XML)
+    BMKG_API_BASE_URL: str = "https://api.bmkg.go.id/publik"
+    BMKG_ALERT_BASE_URL: str = "https://www.bmkg.go.id"
+    # SIPSN remains an HTML dashboard, not a JSON API — see sipsn_adapter.py's
+    # docstring, unchanged by this pass. The real integration path for SIPSN
+    # is the manual Excel/CSV download workflow that already calibrates
+    # seed_data.py's baseline_tonnes, not a live REST call.
     SIPSN_BASE_URL: str = "https://sipsn.kemenlh.go.id"
-    JAKARTA_OPENDATA_BASE_URL: str = "https://data.jakarta.go.id"
 
     # Toggle: when False, ingestion jobs use the synthetic generator instead of
     # live HTTP calls. Flip to True only after confirming endpoints in
@@ -75,11 +83,6 @@ class Settings(BaseSettings):
     # --- Rate limiting ---
     RATE_LIMIT_DEFAULT: str = "200/minute"
     RATE_LIMIT_SIMULATOR: str = "60/minute"
-
-    @field_validator("SECRET_KEY")
-    @classmethod
-    def warn_on_default_secret(cls, v: str) -> str:
-        return v
 
 
 @lru_cache

@@ -65,14 +65,14 @@ def _baseline_for_scope(db: Session, location_scope: str, target: date) -> float
 
     lookback_start = target - timedelta(days=7)
     rows = db.execute(
-        select(WasteRecord.kecamatan_id, WasteRecord.volume_tonnes).where(
-            WasteRecord.record_date >= lookback_start, WasteRecord.record_date < target
-        )
+        select(WasteRecord.kecamatan_id, WasteRecord.volume_tonnes)
+        .where(WasteRecord.record_date >= lookback_start, WasteRecord.record_date < target)
+        .order_by(WasteRecord.record_date.asc())
     ).all()
     if rows:
         latest_by_kec: dict[str, float] = {}
         for kec_id, vol in rows:
-            latest_by_kec[kec_id] = float(vol)  # rows ordered by date asc within window; last write wins per kec
+            latest_by_kec[kec_id] = float(vol)  # rows now genuinely ordered by date asc; last write wins per kec
         return sum(latest_by_kec.values())
     return sum(KECAMATAN_BASELINE.values())
 

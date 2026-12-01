@@ -54,7 +54,7 @@ async def lifespan(app: FastAPI):
         "Starting %s v%s (environment=%s, live_data_sources=%s)",
         settings.APP_NAME, settings.APP_VERSION, settings.ENVIRONMENT, settings.USE_LIVE_DATA_SOURCES,
     )
-    if settings.ENVIRONMENT == "production" and settings.SECRET_KEY in ("", "changeme", "dev-secret-key-change-me"):
+    if settings.ENVIRONMENT == "production" and settings.SECRET_KEY == "CHANGE_ME_INSECURE_DEV_KEY_DO_NOT_USE_IN_PRODUCTION":
         logger.warning(
             "SECRET_KEY appears to be a default/placeholder value in a production environment — "
             "set a strong SECRET_KEY via environment variable before real deployment."
@@ -89,6 +89,14 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # Without this, Content-Disposition (needed to read the export
+    # filename in JS) and the custom X-Model-Version/X-Row-Count headers
+    # from export.py are invisible to frontend fetch/axios code whenever
+    # frontend and backend are served from different origins — the browser
+    # only exposes a small "safe" default set otherwise. Harmless when
+    # same-origin (current localhost/nginx-proxy setup), but needed the
+    # moment that changes.
+    expose_headers=["Content-Disposition", "X-Model-Version", "X-Row-Count"],
 )
 
 

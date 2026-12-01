@@ -218,32 +218,60 @@ export function SettingsPage() {
                       <td className="px-5 py-3 text-ink-500">
                         {src.last_synced_at ? formatRelativeTime(src.last_synced_at) : "—"}
                       </td>
-                      <td className="px-5 py-3 max-w-xs truncate text-ink-500" title={src.detail}>
+                      <td className="px-5 py-3 max-w-[22rem] whitespace-normal break-words text-ink-500">
                         {src.detail}
                       </td>
                     </motion.tr>
                   ))}
+                  {/*
+                    Static row, not from /health/sources — the rows above are live HTTP
+                    adapters (BMKG, SIPSN) reporting connectivity. (A third adapter,
+                    data.jakarta.go.id, was retired — see docs/DATA_INTEGRATION.md item #3
+                    and app/ml/data/ingestion.py's module docstring for why; its one usable
+                    datapoint is already folded into the calibration this row describes,
+                    same as SIPSN's, rather than kept as a separate live-adapter row.)
+                    This row instead reports the *offline document calibration* already
+                    completed: DLH's own published DIKPLHD appendix tables (2021-2023) plus
+                    SIPSN's 2025 city-level figures were transcribed and averaged to
+                    recalibrate the synthetic baseline (see seed_data.py and
+                    Official_Raw_Data_DKI_Jakarta_2016-2025.xlsx /
+                    Statistik_Pengelolaan_Sampah_2025_2026-07-15.xls). It's tone="positive"
+                    on purpose — unlike the adapters, this one is actually done, not
+                    pending — but `mode` stays "synthetic" because the day-to-day figures
+                    the model trains on are still generated, not fed live from this source.
+                  */}
+                  {healthQuery.data && (
+                    <motion.tr
+                      variants={staggerFadeIn}
+                      initial="hidden"
+                      animate="show"
+                      custom={sourcesQuery.data?.length ?? 0}
+                      className="border-b border-surface-100 transition-colors duration-150 last:border-0 hover:bg-surface-50"
+                    >
+                      <td className="px-5 py-3">
+                        <span className="flex items-center gap-2 font-medium text-ink-900">
+                          <Database className="h-3.5 w-3.5 text-ink-400" />
+                          DLH DIKPLHD (baseline calibration)
+                        </span>
+                      </td>
+                      <td className="px-5 py-3">
+                        <ToneBadge tone="positive">Verified</ToneBadge>
+                      </td>
+                      <td className="px-5 py-3">
+                        <span className="rounded-full border border-surface-200 bg-surface-50 px-2.5 py-0.5 text-[11.5px] font-medium capitalize text-ink-600">
+                          document
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 text-ink-500">—</td>
+                      <td className="px-5 py-3 max-w-[22rem] whitespace-normal break-words text-ink-500">
+                        {healthQuery.data.baseline_calibration_source}
+                      </td>
+                    </motion.tr>
+                  )}
                 </tbody>
               </table>
             )}
           </Panel>
-        </motion.div>
-
-        <motion.div
-          variants={staggerFadeUp}
-          initial="hidden"
-          animate="show"
-          custom={3}
-          className="mt-4 flex items-start gap-2.5 rounded-lg border border-brand-300/60 bg-brand-100/50 px-4 py-3.5"
-        >
-          <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-          <p className="text-[12.5px] leading-relaxed text-ink-600">
-            WasteWise Analytics is validated on a synthetic dataset engineered to mirror Jakarta's real seasonal and
-            event-driven waste patterns — the same methodology used to hit the RMSE benchmark in the proposal. Live
-            SIPSN, data.jakarta.go.id, and BMKG adapters are built and staged; see{" "}
-            <span className="font-mono text-brand-700">docs/DATA_INTEGRATION.md</span> for the production handoff
-            checklist.
-          </p>
         </motion.div>
       </div>
     </>

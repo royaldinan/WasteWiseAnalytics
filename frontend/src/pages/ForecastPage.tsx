@@ -8,17 +8,43 @@ import { RiskChip } from "@/components/ui/RiskChip";
 import { PanelSkeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { useForecast, useKecamatanList } from "@/hooks/useApi";
-import { exportForecastCsvUrl } from "@/api/operations";
+import { exportForecastXlsxPath } from "@/api/operations";
 import { formatDateLong, formatTonnes } from "@/lib/format";
 import { railSpring } from "@/lib/motion";
-import { extractApiError } from "@/api/client";
+import { apiClient, extractApiError } from "@/api/client";
 
 const HORIZON_OPTIONS = [7, 14, 30] as const;
+
+/**
+ * Downloads the forecast export via apiClient (not a plain <a href>) so the
+ * request carries the Authorization: Bearer header from localStorage — a
+ * bare <a href download> is a normal browser navigation with no access to
+ * JS-managed auth state, so it always hit this admin/planner-only endpoint
+ * unauthenticated and got a 401 (surfaced by the browser as a generic
+ * "sign in to the site" download-blocked notice, not a visible API error).
+ */
+async function downloadForecastXlsx(): Promise<void> {
+  const response = await apiClient.get(exportForecastXlsxPath(), { responseType: "blob" });
+  const disposition = response.headers["content-disposition"] as string | undefined;
+  const filenameMatch = disposition?.match(/filename="?([^"]+)"?/);
+  const filename = filenameMatch?.[1] ?? "wastewise_forecast.xlsx";
+
+  const blobUrl = URL.createObjectURL(response.data as Blob);
+  const link = document.createElement("a");
+  link.href = blobUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(blobUrl);
+}
 
 export function ForecastPage() {
   const [horizon, setHorizon] = useState<(typeof HORIZON_OPTIONS)[number]>(7);
   const [kecamatanFilter, setKecamatanFilter] = useState<string>("");
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const kecamatanQuery = useKecamatanList();
   const forecastQuery = useForecast({
@@ -32,6 +58,18 @@ export function ForecastPage() {
     const list = forecastQuery.data?.days ?? [];
     return list.find((d) => d.forecast_date === expandedDate) ?? list[0];
   }, [forecastQuery.data, expandedDate]);
+
+  async function handleExportClick() {
+    setIsExporting(true);
+    setExportError(null);
+    try {
+      await downloadForecastXlsx();
+    } catch (err) {
+      setExportError(extractApiError(err));
+    } finally {
+      setIsExporting(false);
+    }
+  }
 
   return (
     <>
@@ -53,14 +91,24 @@ export function ForecastPage() {
                 </button>
               ))}
             </div>
-            <a href={exportForecastCsvUrl()} download>
-              <Button variant="secondary" size="sm" icon={<Download className="h-3.5 w-3.5" />}>
-                Export CSV
-              </Button>
-            </a>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Download className="h-3.5 w-3.5" />}
+              loading={isExporting}
+              onClick={handleExportClick}
+            >
+              {isExporting ? "Exporting…" : "Export Excel"}
+            </Button>
           </div>
         }
       />
+
+      {exportError && (
+        <div className="px-8 pt-4">
+          <p className="text-[12.5px] text-risk-critical">Export failed: {exportError}</p>
+        </div>
+      )}
 
       <div className="flex-1 overflow-y-auto px-8 py-6">
         {forecastQuery.isError ? (

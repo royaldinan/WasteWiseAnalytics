@@ -34,9 +34,19 @@ export async function listEventTypes(): Promise<EventTypeConfigMap> {
   return data;
 }
 
-export function exportForecastCsvUrl(targetDate?: string): string {
-  const qs = targetDate ? `?target_date=${encodeURIComponent(targetDate)}` : "";
-  return `/api/v1/export/forecast.csv${qs}`;
+export function exportForecastXlsxPath(startDate?: string): string {
+  // Returns a path relative to apiClient's baseURL ("/api/v1"), not a full
+  // URL — this is meant to be called via apiClient.get(path, { responseType:
+  // "blob" }) so the request picks up the Authorization header, rather than
+  // handed to a plain <a href> (which sends no auth and gets a 401 against
+  // this Depends(get_current_user)-gated endpoint; see ForecastPage.tsx).
+  //
+  // Param renamed target_date -> start_date to match the backend's actual
+  // query param (backend/app/api/routes/export.py); previously mismatched,
+  // though harmless in practice since this was always called with no
+  // argument so the param was never sent either way.
+  const qs = startDate ? `?start_date=${encodeURIComponent(startDate)}` : "";
+  return `/export/forecast.xlsx${qs}`;
 }
 
 export async function getHealth(): Promise<HealthOut> {

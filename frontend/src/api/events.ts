@@ -30,11 +30,12 @@ export interface CreateEventParams {
   risk_source?: RiskSource;
 }
 
-/** events.py's create_event takes plain scalar params (not a JSON body), so
- * these go through axios `params`, matching the backend's actual signature —
- * confirmed via the endpoint's real request shape, not the schema. */
+/** events.py's create_event now takes an EventCreate JSON body (see
+ * backend/app/schemas/__init__.py), so this sends params as the request
+ * body — axios defaults to `Content-Type: application/json` for a plain
+ * object second argument. */
 export async function createEvent(params: CreateEventParams): Promise<EventOut> {
-  const { data } = await apiClient.post<EventOut>("/events", null, { params });
+  const { data } = await apiClient.post<EventOut>("/events", params);
   return data;
 }
 

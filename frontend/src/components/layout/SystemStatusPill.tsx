@@ -65,7 +65,7 @@ export function SystemStatusPill() {
         title={
           data.live_data_sources_enabled
             ? "Live government data sources are active"
-            : "Validated on Jakarta-pattern synthetic data — see Settings → Data sources"
+            : `Baseline calibrated on ${data.baseline_calibration_source} — see Settings → Data sources`
         }
       >
         {data.live_data_sources_enabled ? (
@@ -73,7 +73,7 @@ export function SystemStatusPill() {
         ) : (
           <FlaskConical className="h-3.5 w-3.5" />
         )}
-        {data.live_data_sources_enabled ? "Live data" : "Synthetic (validated)"}
+        {data.live_data_sources_enabled ? "Live data" : "Calibrated (DLH & SIPSN '25)"}
       </div>
 
       {data.last_ingestion_at && (

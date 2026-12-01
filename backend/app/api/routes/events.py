@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 from app.db.models import EventCalendarEntry, EventRiskSource, User, UserRole
 from app.db.session import get_db
 from app.core.security import get_current_user, require_role
-from app.schemas import EventOut
+from app.schemas import EventCreate, EventOut
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -106,13 +106,7 @@ def upcoming_events(
 
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
 def create_event(
-    event_date: date,
-    event_type: str,
-    name: str,
-    location: str | None = None,
-    affected_kecamatan_id: str | None = None,
-    estimated_footfall: int | None = None,
-    risk_source: EventRiskSource = EventRiskSource.organiser_estimate,
+    body: EventCreate,
     db: Session = Depends(get_db),
     _planner: User = Depends(require_role(UserRole.admin, UserRole.planner)),
 ) -> EventOut:
@@ -120,17 +114,26 @@ def create_event(
     Planner or admin. require_role() checks explicit set membership (see
     security.py) — both roles must be listed here, since admin is not
     implicitly a superset of planner in that check.
+
+    Takes an EventCreate JSON body (not scalar params) so the payload
+    doesn't need URL-encoding on the frontend and event names/locations
+    with special characters don't need manual escaping.
     """
-    if estimated_footfall is not None and estimated_footfall < 0:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="estimated_footfall cannot be negative")
+    try:
+        risk_source = EventRiskSource(body.risk_source)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid risk_source '{body.risk_source}'. Valid: {[r.value for r in EventRiskSource]}",
+        )
 
     row = EventCalendarEntry(
-        event_date=event_date,
-        event_type=event_type,
-        name=name,
-        location=location,
-        affected_kecamatan_id=affected_kecamatan_id,
-        estimated_footfall=estimated_footfall,
+        event_date=body.event_date,
+        event_type=body.event_type,
+        name=body.name,
+        location=body.location,
+        affected_kecamatan_id=body.affected_kecamatan_id,
+        estimated_footfall=body.estimated_footfall,
         risk_source=risk_source,
         source="manual_entry",
     )

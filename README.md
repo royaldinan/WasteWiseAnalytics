@@ -18,9 +18,8 @@ while that machine is running. It uses synthetic data (see
 
 ## Architecture
 
-![WasteWise Analytics architecture](docs/architecture.png)
+![WasteWise Analytics architecture](docs/architecture.webp)
 
-*Vector version: [docs/architecture.svg](docs/architecture.svg)*
 
 **Request path (top of the diagram).** A browser resolves
 `wastewise.ferdinandmanurung.xyz` through Cloudflare DNS and connects over
